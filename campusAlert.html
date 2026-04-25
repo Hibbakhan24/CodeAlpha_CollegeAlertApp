@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusAlert – College Alert App</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f3f0ff; font-family: 'Outfit', sans-serif; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-thumb { background: #d0c8ff; border-radius: 4px; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bellShake {
+      0%,100% { transform: rotate(0); }
+      20% { transform: rotate(-20deg); }
+      40% { transform: rotate(20deg); }
+      60% { transform: rotate(-10deg); }
+      80% { transform: rotate(10deg); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useCallback } = React;
+
+    // ─── DATA ───────────────────────────────────────────────
+    const initialAlerts = [
+      { id: 1, type: "exam",    title: "Mid-Semester Exams",
+        description: "Mathematics and Physics exams scheduled for next week. Hall tickets available at the admin office.",
+        date: "2026-04-28", time: "09:00 AM", venue: "Block A – Examination Hall",   priority: "high",   read: false },
+      { id: 2, type: "seminar", title: "AI & Machine Learning Seminar",
+        description: "Guest lecture by Dr. Priya Sharma from IIT Delhi on the future of AI in engineering.",
+        date: "2026-04-26", time: "11:00 AM", venue: "Seminar Hall – Ground Floor",  priority: "medium", read: false },
+      { id: 3, type: "fest",    title: "TechFest 2026 – Registrations Open",
+        description: "Annual technical fest with coding competitions, robotics, and hackathons. Register before April 30.",
+        date: "2026-05-10", time: "10:00 AM", venue: "Main Campus Ground",           priority: "medium", read: true  },
+      { id: 4, type: "notice",  title: "Holiday Notice – May 1st",
+        description: "The college will remain closed on May 1st on account of Labour Day. Classes resume May 2nd.",
+        date: "2026-05-01", time: "All Day",  venue: "—",                            priority: "low",    read: true  },
+      { id: 5, type: "exam",    title: "Practical Examinations – CS Dept",
+        description: "Practical exams for Computer Science 3rd year students. Please carry your lab record and student ID.",
+        date: "2026-05-03", time: "02:00 PM", venue: "Computer Lab – Block C",       priority: "high",   read: false },
+    ];
+
+    // ─── CONSTANTS ──────────────────────────────────────────
+    const TYPE_META = {
+      exam:    { label: "Exam",    icon: "📝", color: "#FF4757", bg: "#fff0f1" },
+      seminar: { label: "Seminar", icon: "🎙️", color: "#2E86DE", bg: "#f0f6ff" },
+      fest:    { label: "Fest",    icon: "🎉", color: "#F4A83A", bg: "#fff8ec" },
+      notice:  { label: "Notice",  icon: "📢", color: "#26C281", bg: "#f0fdf6" },
+    };
+    const PRIORITY_BADGE = {
+      high:   { label: "High",   color: "#FF4757" },
+      medium: { label: "Medium", color: "#F4A83A" },
+      low:    { label: "Low",    color: "#26C281" },
+    };
+    const TABS = [
+      { key: "all",     label: "All",      icon: "🔔" },
+      { key: "exam",    label: "Exams",    icon: "📝" },
+      { key: "seminar", label: "Seminars", icon: "🎙️" },
+      { key: "fest",    label: "Fests",    icon: "🎉" },
+      { key: "notice",  label: "Notices",  icon: "📢" },
+    ];
+
+    // ─── HELPERS ────────────────────────────────────────────
+    function formatDate(dateStr) {
+      return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    }
+    function getDaysUntil(dateStr) {
+      const today = new Date(); today.setHours(0,0,0,0);
+      const diff = Math.ceil((new Date(dateStr) - today) / 86400000);
+      if (diff < 0)  return "Past";
+      if (diff === 0) return "Today";
+      if (diff === 1) return "Tomorrow";
+      return `In ${diff} days`;
+    }
+
+    // ─── COMPONENTS ─────────────────────────────────────────
+
+    function Header({ unreadCount, onMarkAllRead, onBellClick, bellAnim }) {
+      return (
+        <div style={{ background:"linear-gradient(135deg,#6C63FF,#4f46e5)", padding:"20px 20px 16px",
+          display:"flex", justifyContent:"space-between", alignItems:"center",
+          position:"sticky", top:0, zIndex:10, boxShadow:"0 4px 20px rgba(108,99,255,0.3)" }}>
+          <div>
+            <div style={{ fontSize:26, fontWeight:800, color:"#fff", letterSpacing:-0.5 }}>CampusAlert</div>
+            <div style={{ fontSize:12, color:"rgba(255,255,255,0.75)", marginTop:1 }}>Stay ahead of every event</div>
+          </div>
+          <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+            {unreadCount > 0 && (
+              <button onClick={onMarkAllRead} style={{ background:"rgba(255,255,255,0.2)", border:"none",
+                color:"#fff", fontSize:11, fontWeight:600, padding:"6px 10px", borderRadius:8, cursor:"pointer", fontFamily:"Outfit,sans-serif" }}>
+                Mark all read
+              </button>
+            )}
+            <div onClick={onBellClick} style={{ fontSize:22, position:"relative", cursor:"pointer",
+              width:44, height:44, background:"rgba(255,255,255,0.15)", borderRadius:12,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              animation: bellAnim ? "bellShake 0.6s ease" : "none" }}>
+              🔔
+              {unreadCount > 0 && (
+                <span style={{ position:"absolute", top:-4, right:-4, background:"#FF4757", color:"#fff",
+                  fontSize:10, fontWeight:700, width:18, height:18, borderRadius:"50%",
+                  display:"flex", alignItems:"center", justifyContent:"center", border:"2px solid #4f46e5" }}>
+                  {unreadCount}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function StatsRow({ total, unread, upcoming }) {
+      return (
+        <div style={{ display:"flex", gap:12, padding:"16px 16px 8px" }}>
+          {[{ label:"Total", value:total, color:"#6C63FF" },
+            { label:"Unread", value:unread, color:"#FF4757" },
+            { label:"Upcoming", value:upcoming, color:"#2E86DE" }].map(s => (
+            <div key={s.label} style={{ flex:1, background:"#fff", borderRadius:14, padding:"14px 10px",
+              textAlign:"center", boxShadow:"0 2px 12px rgba(0,0,0,0.07)" }}>
+              <div style={{ fontSize:26, fontWeight:800, color:s.color }}>{s.value}</div>
+              <div style={{ fontSize:11, color:"#888", fontWeight:600, marginTop:2 }}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    function TabBar({ activeTab, onTabChange }) {
+      return (
+        <div style={{ display:"flex", gap:6, padding:"8px 16px", overflowX:"auto" }}>
+          {TABS.map(t => (
+            <button key={t.key} onClick={() => onTabChange(t.key)} style={{
+              display:"flex", flexDirection:"column", alignItems:"center", gap:2,
+              padding:"8px 14px", borderRadius:12, border:"none", cursor:"pointer",
+              whiteSpace:"nowrap", fontFamily:"Outfit,sans-serif", transition:"all 0.2s",
+              background: activeTab === t.key ? "#6C63FF" : "#e9e4ff",
+              color: activeTab === t.key ? "#fff" : "#7c6ef5",
+              boxShadow: activeTab === t.key ? "0 4px 12px rgba(108,99,255,0.4)" : "none",
+            }}>
+              <span style={{ fontSize:14 }}>{t.icon}</span>
+              <span style={{ fontSize:11, fontWeight:600 }}>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    function AlertCard({ alert, index, onClick }) {
+      const meta = TYPE_META[alert.type];
+      return (
+        <div onClick={() => onClick(alert)} style={{
+          background:"#fff", borderRadius:16, padding:"14px 16px",
+          boxShadow:"0 2px 14px rgba(0,0,0,0.07)", cursor:"pointer",
+          borderLeft:`4px solid ${meta.color}`, opacity: alert.read ? 0.75 : 1,
+          animation:`slideIn 0.3s ease ${index*0.05}s both`
+        }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+            <div style={{ fontSize:11, fontWeight:700, padding:"3px 10px", borderRadius:20,
+              background:meta.bg, color:meta.color }}>{meta.icon} {meta.label}</div>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <span style={{ width:8, height:8, borderRadius:"50%", background:PRIORITY_BADGE[alert.priority].color, display:"inline-block" }} />
+              <span style={{ fontSize:11, color:"#6C63FF", fontWeight:700, background:"#f0eeff", padding:"2px 8px", borderRadius:20 }}>
+                {getDaysUntil(alert.date)}
+              </span>
+              {!alert.read && <span style={{ width:8, height:8, borderRadius:"50%", background:"#6C63FF", display:"inline-block" }} />}
+            </div>
+          </div>
+          <div style={{ fontSize:15, fontWeight:700, color:"#1a1a2e", marginBottom:4 }}>{alert.title}</div>
+          <div style={{ fontSize:12, color:"#666", lineHeight:1.5, marginBottom:8,
+            display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>
+            {alert.description}
+          </div>
+          <div style={{ fontSize:11, color:"#999", fontWeight:500 }}>
+            📅 {formatDate(alert.date)} &nbsp;·&nbsp; ⏰ {alert.time}
+          </div>
+        </div>
+      );
+    }
+
+    function AlertDetailModal({ alert, onClose, onDelete }) {
+      if (!alert) return null;
+      const meta = TYPE_META[alert.type];
+      return (
+        <div onClick={onClose} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)",
+          backdropFilter:"blur(4px)", display:"flex", alignItems:"flex-end", justifyContent:"center", zIndex:50 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background:"#fff", borderRadius:"24px 24px 0 0",
+            width:"100%", maxWidth:480, paddingBottom:24, maxHeight:"85vh", overflowY:"auto", animation:"fadeUp 0.3s ease" }}>
+            <div style={{ background:meta.color, color:"#fff", padding:"14px 20px", fontSize:14,
+              fontWeight:700, borderRadius:"24px 24px 0 0" }}>{meta.icon} {meta.label}</div>
+            <div style={{ fontSize:19, fontWeight:800, color:"#1a1a2e", padding:"16px 20px 6px" }}>{alert.title}</div>
+            <div style={{ fontSize:13, color:"#555", lineHeight:1.6, padding:"0 20px 12px" }}>{alert.description}</div>
+            <div style={{ background:"#f8f7ff", margin:"0 16px 16px", borderRadius:12, padding:"12px 14px",
+              display:"flex", flexDirection:"column", gap:6, fontSize:13, color:"#444" }}>
+              <div>📅 <b>Date:</b> {formatDate(alert.date)}</div>
+              <div>⏰ <b>Time:</b> {alert.time}</div>
+              <div>📍 <b>Venue:</b> {alert.venue}</div>
+              <div>⚡ <b>Priority:</b>
+                <span style={{ color:PRIORITY_BADGE[alert.priority].color, fontWeight:700 }}>
+                  {" "}{PRIORITY_BADGE[alert.priority].label}
+                </span>
+              </div>
+            </div>
+            <div style={{ display:"flex", gap:10, padding:"0 20px" }}>
+              <button onClick={() => onDelete(alert.id)} style={{ flex:1, padding:12, borderRadius:12, border:"none",
+                background:"#fff0f1", color:"#FF4757", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"Outfit,sans-serif" }}>
+                🗑 Delete
+              </button>
+              <button onClick={onClose} style={{ flex:1, padding:12, borderRadius:12, border:"none",
+                background:"#f0eeff", color:"#6C63FF", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"Outfit,sans-serif" }}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function AddAlertModal({ onClose, onAdd }) {
+      const [form, setForm] = useState({ type:"exam", title:"", description:"", date:"", time:"", venue:"", priority:"medium" });
+      const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
+
+      return (
+        <div onClick={onClose} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)",
+          backdropFilter:"blur(4px)", display:"flex", alignItems:"flex-end", justifyContent:"center", zIndex:50 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background:"#fff", borderRadius:"24px 24px 0 0",
+            width:"100%", maxWidth:480, paddingBottom:24, maxHeight:"90vh", overflowY:"auto", animation:"fadeUp 0.3s ease" }}>
+            <div style={{ background:"#6C63FF", color:"#fff", padding:"14px 20px", fontSize:14,
+              fontWeight:700, borderRadius:"24px 24px 0 0" }}>🔔 Add New Alert</div>
+            <div style={{ padding:"16px 20px", display:"flex", flexDirection:"column", gap:12 }}>
+              {[
+                { label:"Title *",  key:"title",  type:"text", ph:"Alert title" },
+                { label:"Date *",   key:"date",   type:"date", ph:"" },
+                { label:"Time",     key:"time",   type:"text", ph:"e.g. 10:00 AM" },
+                { label:"Venue",    key:"venue",  type:"text", ph:"Location" },
+              ].map(f => (
+                <div key={f.key}>
+                  <label style={{ fontSize:12, fontWeight:600, color:"#555", display:"block", marginBottom:4 }}>{f.label}</label>
+                  <input type={f.type} placeholder={f.ph} value={form[f.key]}
+                    onChange={e => set(f.key, e.target.value)}
+                    style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:"1.5px solid #e0d9ff",
+                      fontSize:13, color:"#333", outline:"none", fontFamily:"Outfit,sans-serif", background:"#fafafa" }} />
+                </div>
+              ))}
+              <div>
+                <label style={{ fontSize:12, fontWeight:600, color:"#555", display:"block", marginBottom:4 }}>Description</label>
+                <textarea placeholder="More details..." value={form.description}
+                  onChange={e => set("description", e.target.value)}
+                  style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:"1.5px solid #e0d9ff",
+                    fontSize:13, color:"#333", outline:"none", fontFamily:"Outfit,sans-serif", background:"#fafafa",
+                    height:64, resize:"none" }} />
+              </div>
+              <div style={{ display:"flex", gap:10 }}>
+                <div style={{ flex:1 }}>
+                  <label style={{ fontSize:12, fontWeight:600, color:"#555", display:"block", marginBottom:4 }}>Type</label>
+                  <select value={form.type} onChange={e => set("type", e.target.value)}
+                    style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:"1.5px solid #e0d9ff",
+                      fontSize:13, fontFamily:"Outfit,sans-serif", background:"#fafafa", outline:"none" }}>
+                    {Object.entries(TYPE_META).map(([k,v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
+                  </select>
+                </div>
+                <div style={{ flex:1 }}>
+                  <label style={{ fontSize:12, fontWeight:600, color:"#555", display:"block", marginBottom:4 }}>Priority</label>
+                  <select value={form.priority} onChange={e => set("priority", e.target.value)}
+                    style={{ width:"100%", padding:"10px 12px", borderRadius:10, border:"1.5px solid #e0d9ff",
+                      fontSize:13, fontFamily:"Outfit,sans-serif", background:"#fafafa", outline:"none" }}>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div style={{ display:"flex", gap:10, padding:"0 20px" }}>
+              <button onClick={onClose} style={{ flex:1, padding:12, borderRadius:12, border:"none",
+                background:"#f0eeff", color:"#6C63FF", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"Outfit,sans-serif" }}>
+                Cancel
+              </button>
+              <button onClick={() => onAdd(form)} style={{ flex:1, padding:12, borderRadius:12, border:"none",
+                background:"#6C63FF", color:"#fff", fontWeight:700, fontSize:14, cursor:"pointer", fontFamily:"Outfit,sans-serif" }}>
+                Add Alert 🔔
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ─── MAIN APP ───────────────────────────────────────────
+    function App() {
+      const [alerts, setAlerts]           = useState(initialAlerts);
+      const [activeTab, setActiveTab]     = useState("all");
+      const [selected, setSelected]       = useState(null);
+      const [showAdd, setShowAdd]         = useState(false);
+      const [toast, setToast]             = useState(null);
+      const [bellAnim, setBellAnim]       = useState(false);
+
+      const unread   = alerts.filter(a => !a.read).length;
+      const upcoming = alerts.filter(a => new Date(a.date) >= new Date()).length;
+      const filtered = activeTab === "all" ? alerts : alerts.filter(a => a.type === activeTab);
+
+      const showToast = useCallback(msg => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 2500);
+      }, []);
+
+      function handleCardClick(alert) {
+        setSelected(alert);
+        setAlerts(prev => prev.map(a => a.id === alert.id ? { ...a, read:true } : a));
+      }
+
+      function handleDelete(id) {
+        setAlerts(prev => prev.filter(a => a.id !== id));
+        setSelected(null);
+        showToast("Alert removed 🗑");
+      }
+
+      function handleMarkAllRead() {
+        setAlerts(prev => prev.map(a => ({ ...a, read:true })));
+        showToast("All alerts marked as read ✓");
+      }
+
+      function handleBell() {
+        setBellAnim(true);
+        setTimeout(() => setBellAnim(false), 600);
+      }
+
+      function handleAdd(form) {
+        if (!form.title || !form.date) { showToast("⚠️ Title and Date are required!"); return; }
+        setAlerts(prev => [{ ...form, id:Date.now(), read:false }, ...prev]);
+        setShowAdd(false);
+        showToast("Alert added! 🔔");
+      }
+
+      return (
+        <div style={{ fontFamily:"Outfit,sans-serif", background:"#f3f0ff", minHeight:"100vh",
+          maxWidth:480, margin:"0 auto", position:"relative", overflowX:"hidden", paddingBottom:100 }}>
+
+          {/* Blobs */}
+          <div style={{ position:"fixed", top:-60, right:-60, width:220, height:220, borderRadius:"50%",
+            background:"radial-gradient(circle,#c4b5fd,transparent 70%)", pointerEvents:"none", zIndex:0 }} />
+          <div style={{ position:"fixed", bottom:80, left:-80, width:280, height:280, borderRadius:"50%",
+            background:"radial-gradient(circle,#a5f3fc,transparent 70%)", pointerEvents:"none", zIndex:0 }} />
+
+          <Header unreadCount={unread} onMarkAllRead={handleMarkAllRead} onBellClick={handleBell} bellAnim={bellAnim} />
+          <StatsRow total={alerts.length} unread={unread} upcoming={upcoming} />
+          <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
+
+          {/* List */}
+          <div style={{ padding:"8px 16px", display:"flex", flexDirection:"column", gap:12, position:"relative", zIndex:1 }}>
+            {filtered.length === 0
+              ? <div style={{ textAlign:"center", padding:40, color:"#aaa", fontSize:15 }}>No alerts here 🎓</div>
+              : filtered.map((a, i) => <AlertCard key={a.id} alert={a} index={i} onClick={handleCardClick} />)
+            }
+          </div>
+
+          {/* FAB */}
+          <button onClick={() => setShowAdd(true)} style={{ position:"fixed", bottom:28, right:24,
+            width:56, height:56, borderRadius:"50%", background:"linear-gradient(135deg,#6C63FF,#4f46e5)",
+            color:"#fff", fontSize:28, border:"none", boxShadow:"0 6px 20px rgba(108,99,255,0.5)",
+            cursor:"pointer", zIndex:20, display:"flex", alignItems:"center", justifyContent:"center",
+            fontFamily:"Outfit,sans-serif" }}>＋</button>
+
+          {selected  && <AlertDetailModal alert={selected}  onClose={() => setSelected(null)} onDelete={handleDelete} />}
+          {showAdd   && <AddAlertModal onClose={() => setShowAdd(false)} onAdd={handleAdd} />}
+
+          {toast && (
+            <div style={{ position:"fixed", bottom:100, left:"50%", transform:"translateX(-50%)",
+              background:"#1a1a2e", color:"#fff", padding:"10px 20px", borderRadius:30,
+              fontSize:13, fontWeight:600, zIndex:100, boxShadow:"0 4px 20px rgba(0,0,0,0.3)",
+              animation:"fadeUp 0.3s ease", whiteSpace:"nowrap" }}>
+              {toast}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
